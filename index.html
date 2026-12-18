@@ -70,20 +70,36 @@ const W={pistol:{n:'Pistolet',d:28,r:.3,mag:15,res:1/0,pel:1,sp:.004,rl:1.1},smg
 const WC={smg:0x44aaff,shotgun:0xff9933,rifle:0xcc66ff};
 
 // ---- Zombi turlari ----
-const ZT={normal:{hp:60,sp:2.6,dmg:8,s:1,c:0x5c7a4a,wake:20},runner:{hp:35,sp:6,dmg:6,s:.85,c:0xa0584a,wake:26},
- fat:{hp:170,sp:1.8,dmg:12,s:1.35,c:0x7a7a3a,wake:16},tank:{hp:750,sp:4.2,dmg:32,s:1.9,c:0x3d5a80,wake:30}};
+const ZT={normal:{hp:60,sp:2.6,dmg:8,s:1,wake:20,vary:[0x6b4a3a,0x3a4a5a,0x5a5a3a,0x5a3a4a],o:{skin:0x7f9a6a,pants:0x2e3440,lean:.25,armR:-1.4,eyes:1}},
+ runner:{hp:35,sp:6,dmg:6,s:.95,wake:26,o:{skin:0xb8a58f,shirt:0x7a2a2a,pants:0x333333,w:.75,at:.7,al:1.25,ll:1.1,lean:.55,armR:-1,eyes:1}},
+ fat:{hp:170,sp:1.8,dmg:12,s:1.2,wake:16,o:{skin:0x9aa04a,shirt:0x8a7a4a,pants:0x4a4030,w:1.5,belly:1,hs:.8,ll:.75,lean:.15,armR:-1.3,eyes:1}},
+ tank:{hp:750,sp:4.2,dmg:32,s:1.7,wake:30,o:{skin:0x5a7a9a,shirt:0x4a6a88,pants:0x1e1e28,w:1.6,at:2,al:1.3,ll:.9,lean:.4,armR:-.9,hs:.75,eyes:1}}};
+function part(geo,c,x,y,z,p,name){const m=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({color:c}));m.position.set(x,y,z);if(name)m.name=name;p.add(m);return m;}
+function limb(p,len,r,c,x,y,z){const v=new THREE.Group();v.position.set(x,y,z);p.add(v);part(new THREE.CylinderGeometry(r*.8,r,len,7),c,0,-len/2,0,v);return v;}
+function build(o){
+  const g=new THREE.Group(),u=new THREE.Group(),w=o.w||1,at=o.at||1,H=.9*(o.ll||1),hs=o.hs||1;
+  u.position.y=H;u.rotation.x=o.lean||0;g.add(u);
+  const legs=[-1,1].map(i=>limb(g,H,.1*w,o.pants,i*.12*w,H,0));
+  part(new THREE.CylinderGeometry(.24*w,.2*w,.65,8),o.shirt,0,.33,0,u).scale.z=.6;
+  if(o.belly)part(new THREE.SphereGeometry(.34,10,8),o.shirt,0,.2,.1,u);
+  part(new THREE.SphereGeometry(.17*hs,10,8),o.skin,0,.8+.02*hs,.02,u,'head');
+  if(o.hair)part(new THREE.SphereGeometry(.18,8,6,0,6.28,0,1.5),o.hair,0,.84,0,u,'head');
+  if(o.eyes)[-.06,.06].forEach(x=>{const e=new THREE.Mesh(new THREE.SphereGeometry(.03,6,4),new THREE.MeshBasicMaterial({color:0xff2a2a}));e.position.set(x*hs,.83,.15*hs);e.name='head';u.add(e);});
+  const arms=[-1,1].map(i=>{const a=limb(u,.6*(o.al||1),.07*at,o.sl||o.skin,i*(.3*w+.04*at),.58,0);a.rotation.x=o.armR||0;return a;});
+  if(o.gun)part(new THREE.BoxGeometry(.07,.09,.55),0x222222,.1,.3,.4,u);
+  return {g,u,legs,arms};
+}
 let zs=[],mates=[],picks=[],P,G,run=false,reloading=0,cool=0,yaw=0,pitch=0,mx=0,my=0,firing=false,kills=0,hordes,msgT=0,hudT=0,t0=0;
-function mkZ(type,x,z,awake){const T=ZT[type],s=T.s,g=new THREE.Group();
-  box(.8*s,1.4*s,.5*s,T.c,0,.7*s,0,g);const h=box(.5*s,.5*s,.5*s,0x9ab08a,0,1.65*s,0,g);h.name='head';
-  box(.2*s,.2*s,.7*s,T.c,-.5*s,1.2*s,.4*s,g);box(.2*s,.2*s,.7*s,T.c,.5*s,1.2*s,.4*s,g);
-  g.position.set(x,0,z);g.rotation.y=rnd()*6.28;scene.add(g);
-  const o={g,x,z,type,hp:T.hp,T,awake,cd:0};g.userData.z=o;zs.push(o);}
-function human(c){const g=new THREE.Group();box(.7,1.2,.4,c,0,.8,0,g);box(.4,.4,.4,0xe0b894,0,1.65,0,g);box(.1,.1,.6,0x222222,.35,1.0,.3,g);scene.add(g);return g;}
+function mkZ(type,x,z,awake){const T=ZT[type],o={...T.o};if(T.vary)o.shirt=T.vary[Math.random()*T.vary.length|0];
+  const m=build(o),g=m.g;g.scale.setScalar(T.s);g.position.set(x,0,z);g.rotation.y=rnd()*6.28;scene.add(g);
+  const q={g,x,z,type,hp:T.hp,T,awake,cd:0,legs:m.legs,arms:m.arms,ar:o.armR,ph:Math.random()*6};g.userData.z=q;zs.push(q);}
+const HAIR=[0x1a1a1a,0x3a2a1a,0x5a4020];
+function human(c,i){const m=build({skin:0xe0b894,shirt:c,sl:c,pants:0x2a3a55,hair:HAIR[i],gun:1,armR:-1.25});scene.add(m.g);return m;}
 
 function reset(){
   zs.forEach(z=>scene.remove(z.g));mates.forEach(m=>scene.remove(m.g));picks.forEach(p=>scene.remove(p.m));zs=[];mates=[];picks=[];sd=99;
   P={x:0,z:94,hp:100,own:['pistol'],cur:'pistol'};G={pistol:{mag:15,res:1/0}};reloading=0;yaw=pitch=0;kills=0;t0=0;
-  [['Ali',0x3a7bd5,-3],['Vali',0xd5a03a,3],['Sami',0x9b59b6,0]].forEach(([n,c,ox],i)=>mates.push({n,g:human(c),x:ox,z:97,hp:100,down:false,cd:0,sc:0,tg:null,rv:0,i}));
+  [['Jasur',0x3a7bd5,-3],['Bobur',0xd5a03a,3],['Sardor',0x9b59b6,0]].forEach(([n,c,ox],i)=>{const m=human(c,i);mates.push({n,g:m.g,legs:m.legs,x:ox,z:97,hp:100,down:false,cd:0,sc:0,tg:null,rv:0,i,ph:0,mv:false});});
   for(let z=84;z>-84;z-=4.5){const x=rnd()*34-17,r=rnd();if(!free(x,z,1))continue;mkZ(r<.6?'normal':r<.85?'runner':'fat',x,z,false);}
   mkZ('tank',0,-5,false);mkZ('tank',-6,-62,false);
   [['smg',-10,72],['shotgun',12,30],['rifle',-12,-25],['ammo',8,50],['ammo',-8,0],['ammo',10,-45],['ammo',-6,-72],['med',-12,60],['med',12,10],['med',-10,-35],['med',10,-80]]
@@ -165,7 +181,8 @@ function loop(){
       if(m.tg&&m.tg.hp>0){m.g.rotation.y=Math.atan2(m.tg.x-m.x,m.tg.z-m.z);
         if(m.cd<=0){m.cd=.3;if(Math.random()<.7){zs.forEach(z=>{});hitZ(m.tg,16,false);}}}
       const tx=P.x+[-3,3,0][m.i],tz=P.z+[3,3,6][m.i],dx=tx-m.x,dz=tz-m.z,d=Math.hypot(dx,dz);
-      if(d>(m.tg?9:2)){const sp=(d>12?10:5.5)*dt;if(!move(m,dx/d*sp,dz/d*sp)){move(m,-dz/d*sp,dx/d*sp);}if(!m.tg)m.g.rotation.y=Math.atan2(dx,dz);}
+      if(d>(m.tg?9:2)){const sp=(d>12?10:5.5)*dt;if(!move(m,dx/d*sp,dz/d*sp)){move(m,-dz/d*sp,dx/d*sp);}if(!m.tg)m.g.rotation.y=Math.atan2(dx,dz);m.mv=true;}else m.mv=false;
+      if(m.mv){m.ph+=dt*9;const w=Math.sin(m.ph)*.6;m.legs[0].rotation.x=w;m.legs[1].rotation.x=-w;}else m.legs.forEach(l=>l.rotation.x*=.8);
       m.g.position.set(m.x,0,m.z);
       if(m.hp<=0)hurt(m,0);}
     // zombilar
@@ -173,8 +190,9 @@ function loop(){
     for(const z of zs){let tgt=null,bd=1e9;for(const t of team){const d=Math.hypot(t.x-z.x,t.z-z.z);if(d<bd){bd=d;tgt=t;}}
       if(!z.awake){if(bd<z.T.wake){z.awake=true;zs.forEach(o=>{if(!o.awake&&Math.hypot(o.x-z.x,o.z-z.z)<7)o.awake=true;});}else continue;}
       const dx=tgt.x-z.x,dz=tgt.z-z.z,reach=.9+z.T.s*.5;z.g.rotation.y=Math.atan2(dx,dz);
-      if(bd>reach){const sp=z.T.sp*dt,r=.4*z.T.s;if(!move(z,dx/bd*sp,dz/bd*sp,r))move(z,-dz/bd*sp,dx/bd*sp,r);z.g.position.set(z.x,0,z.z);}
-      else{z.cd-=dt;if(z.cd<=0){z.cd=1;hurt(tgt,z.T.dmg);}}}
+      if(bd>reach){const sp=z.T.sp*dt,r=.4*z.T.s;if(!move(z,dx/bd*sp,dz/bd*sp,r))move(z,-dz/bd*sp,dx/bd*sp,r);z.g.position.set(z.x,0,z.z);
+        z.ph+=dt*z.T.sp*1.8;const sw=Math.sin(z.ph);z.legs[0].rotation.x=sw*.8;z.legs[1].rotation.x=-sw*.8;z.arms.forEach(a=>a.rotation.x=z.ar+sw*.1);}
+      else{z.cd-=dt;z.ph+=dt*9;z.arms.forEach(a=>a.rotation.x=z.ar+Math.sin(z.ph)*.5);if(z.cd<=0){z.cd=1;hurt(tgt,z.T.dmg);}}}
     // HUD
     hudT-=dt;if(hudT<=0){hudT=.15;
       $('hud').textContent='Xavfsiz xonagacha: '+Math.max(0,Math.round(P.z+91))+' m   |   Zombi: '+kills;
